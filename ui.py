@@ -11,6 +11,13 @@ for _s in (sys.stdout, sys.stderr):              # emoji no log não pode derrub
     except Exception:
         pass
 
+if sys.platform == "win32":                      # pixels de verdade (o rosto e a posição batem com a tela)
+    try:
+        import ctypes as _c
+        _c.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 import atualizar
 try:
     atualizar.voltar_se_quebrou()                # versão nova que não abriu 2 vezes: volta a anterior
@@ -21,10 +28,10 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3"
+VERSAO = "0.3.1"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
-rosto = None           # janela transparente do rosto
+rosto = None           # o rosto (rosto_nativo.Rosto)
 motor = None           # o Assistente (carrega depois que as janelas abrem)
 icone = None           # ícone da bandeja
 saindo = False
@@ -56,10 +63,6 @@ def _hwnd(janela):
         return None
 
 
-FORA = -32000            # o rosto fica fora da tela quando não está em uso (nunca escondido: o WebView2 para de desenhar)
-_rosto_log = [False]
-
-
 def _no_ui(janela, func):
     """Roda func(form) na thread da janela (o WinForms exige)."""
     try:
@@ -72,53 +75,16 @@ def _no_ui(janela, func):
         return False
 
 
-def mostrar_rosto():
-    """Põe o rosto embaixo da tela, por cima de tudo, sem roubar o foco (não tira você do jogo)."""
-    h = _hwnd(rosto) if WIN else None
-    if not h:
-        return
-    r = wintypes.RECT(); u32.GetWindowRect(h, ctypes.byref(r))
-    w, a = r.right - r.left, r.bottom - r.top
-    area = wintypes.RECT(); u32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)   # área sem a barra de tarefas
-    pos = C.ler().get("posicao", "meio")
-    if pos == "direita":
-        x = area.right - w - 24
-    elif pos == "esquerda":
-        x = area.left + 24
-    else:
-        x = area.left + (area.right - area.left - w) // 2
-    y = area.bottom - a - 4
-    ok = u32.SetWindowPos(h, -1, x, y, 0, 0, 0x0001 | 0x0010 | 0x0040)   # TOPMOST, sem mudar tamanho, sem ativar, mostrar
-    if not _rosto_log[0]:
-        _rosto_log[0] = True
-        log(f"rosto: janela {w}x{a} em ({x},{y}), área {area.right}x{area.bottom}, visível={bool(u32.IsWindowVisible(h))}, ok={ok}")
-
-
-def esconder_rosto():
-    h = _hwnd(rosto) if WIN else None
-    if h:
-        u32.SetWindowPos(h, -1, FORA, FORA, 0, 0, 0x0001 | 0x0010)
-
-
 def preparar_janelas():
-    """Ícone do app nas janelas, rosto fora da barra de tarefas."""
+    """Ícone do app na janela e na barra de tarefas (no lugar do Python)."""
     if not WIN:
         return
-    ico = os.path.join(AQUI, "ui", "zaza.ico")
     try:
         from System.Drawing import Icon
-        icone_net = Icon(ico)
+        icone_net = Icon(os.path.join(AQUI, "ui", "zaza.ico"))
         _no_ui(painel, lambda f: setattr(f, "Icon", icone_net))
-        _no_ui(rosto, lambda f: setattr(f, "Icon", icone_net))
     except Exception as e:
         log("ícone da janela:", repr(e)[:150])
-    h = _hwnd(rosto)
-    if h:                                   # WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, sem APPWINDOW: fora da barra e do Alt+Tab
-        ex = u32.GetWindowLongW(h, -20)
-        u32.SetWindowLongW(h, -20, (ex | 0x00000080 | 0x08000000) & ~0x00040000)
-        u32.ShowWindow(h, 0); u32.ShowWindow(h, 4)     # a barra de tarefas só relê o estilo assim
-        esconder_rosto()
-        log("rosto: pronto (fora da tela até você chamar)")
 
 
 # ---------------------------------------------------------------- ponte motor -> telas
@@ -157,21 +123,14 @@ class Tela:
                 msg = None
             if self.vol is not None:
                 v, self.vol = self.vol, None
-                self._js(rosto, f"setVol({v:.3f})")
+                if rosto:
+                    rosto.volume(v)
             if not msg:
                 continue
             if msg[0] == "estado":
                 _, e, texto = msg
-                self._js(rosto, f"setEstado({json.dumps(e)},{json.dumps(texto)})")
-                if e == "esperando":
-                    quando = self.quando
-                    def depois():
-                        time.sleep(0.45)
-                        if self.estado_atual == "esperando" and self.quando == quando:
-                            esconder_rosto()
-                    threading.Thread(target=depois, daemon=True).start()
-                else:
-                    mostrar_rosto()
+                if rosto:
+                    rosto.estado(e, texto)
             elif msg[0] == "hist":
                 self._js(painel, f"window.novoHistorico && novoHistorico({json.dumps(msg[1], ensure_ascii=False)})")
 
@@ -233,7 +192,8 @@ class Api:
                 C.iniciar_com_windows(cfg.get("iniciar_com_windows"))
             except Exception as e:
                 log("iniciar com o Windows:", repr(e))
-        tela._js(rosto, f"setLegenda({'true' if cfg.get('mostrar_legenda', True) else 'false'})")
+        if rosto:
+            rosto.legenda(cfg.get("mostrar_legenda", True))
         return True
 
     def salvar_rotinas(self, lista):
@@ -359,10 +319,10 @@ def ligar_motor():
     global motor
     try:
         cfg = C.ler()
-        rosto.events.loaded.wait(20)
-        time.sleep(0.3)
+        painel.events.loaded.wait(20)
         preparar_janelas()
-        tela._js(rosto, f"setLegenda({'true' if cfg.get('mostrar_legenda', True) else 'false'})")
+        rosto.pronto.wait(10)
+        rosto.legenda(cfg.get("mostrar_legenda", True))
         from assistente import Assistente
         motor = Assistente(tela=tela)
         avisar_status()
@@ -441,11 +401,9 @@ def main():
     log(f"Zaza Assistente v{VERSAO} abrindo (pywebview {webview.__version__ if hasattr(webview, '__version__') else '?'})")
     painel = webview.create_window("Zaza Assistente", os.path.join(AQUI, "ui", "painel.html"), js_api=Api(),
                                    width=1080, height=720, min_size=(720, 520), hidden="--escondido" in sys.argv,
-                                   
                                    background_color="#0d1220")
-    rosto = webview.create_window("Zaza rosto", os.path.join(AQUI, "ui", "rosto.html"),
-                                  width=280, height=320, frameless=True, on_top=True, transparent=True,
-                                  focus=False, easy_drag=False, resizable=False, background_color="#000000")
+    from rosto_nativo import Rosto
+    rosto = Rosto(posicao_fn=lambda: C.ler().get("posicao", "meio"), log=log)
 
     def fechando():
         if saindo:
