@@ -18,7 +18,7 @@ class Desenho:
         self.V0 = np.array(m["v"], dtype=np.float32)
         self.E = np.array(m["e"], dtype=np.int32)
         self.s = escala
-        self.W, self.H = int(270 * escala), int(320 * escala)
+        self.W, self.H = int(360 * escala), int(340 * escala)
         self.F = int(250 * escala)                       # quadrado do rosto
         self.cx, self.cy = self.W / 2, self.F / 2 + 12 * escala
         self.zoom = self.F * 0.0385
@@ -41,12 +41,6 @@ class Desenho:
             self.w_palp = np.where(sel, dy * 0.95 * (1 - np.abs(dx) / 2.1 * 0.4), self.w_palp)
         self.olhos = [(159, 145, 33, 133), (386, 374, 263, 362)]
         self.brilho = (0.8 + 0.4 * ((np.arange(len(v)) * 37) % 11) / 11).astype(np.float32)
-        # fundo: mancha escura redonda atrás do rosto (deixa ver em papel de parede claro)
-        fundo = Image.new("L", (self.W, self.H), 0)
-        d = ImageDraw.Draw(fundo)
-        r = self.F * 0.47
-        d.ellipse((self.cx - r, self.cy - r, self.cx + r, self.cy + r), fill=215)
-        self.fundo_alpha = fundo.filter(ImageFilter.GaussianBlur(self.F * 0.06))
         try:
             self.fonte = ImageFont.truetype(r"C:\Windows\Fonts\segoeui.ttf", int(15 * escala))
         except Exception:
@@ -112,8 +106,11 @@ class Desenho:
             do.ellipse((ex - rr, ey - rr * (1 - fecha * 0.85), ex + rr, ey + rr * (1 - fecha * 0.85)), fill=(175, 235, 255, oa))
         olhos = Image.alpha_composite(olhos.filter(ImageFilter.GaussianBlur(5 * s)), olhos.filter(ImageFilter.GaussianBlur(1.5 * s)))
 
+        # sombra escura só em volta do rosto (some antes da borda da janela): dá contraste em fundo claro
+        sombra_a = cam.getchannel("A").resize((self.W // 4, self.H // 4), Image.BILINEAR) \
+            .filter(ImageFilter.GaussianBlur(3 * s)).resize((self.W, self.H), Image.BILINEAR).point(lambda q: min(150, q * 3))
         out = Image.new("RGBA", (self.W, self.H), (4, 10, 26, 0))
-        out.putalpha(self.fundo_alpha)
+        out.putalpha(sombra_a)
         out = Image.alpha_composite(out, glow)
         out = Image.alpha_composite(out, glow)
         out = Image.alpha_composite(out, cam)
@@ -125,16 +122,40 @@ class Desenho:
             out.putalpha(al)
         return out
 
+    def _linhas(self, d, texto, larg_max):
+        """Quebra em até 2 linhas que cabem na janela; corta com … se passar."""
+        pal, linhas, atual = texto.split(), [], ""
+        for p in pal:
+            teste = (atual + " " + p).strip()
+            if d.textlength(teste, font=self.fonte) <= larg_max or not atual:
+                atual = teste
+            else:
+                linhas.append(atual); atual = p
+        if atual:
+            linhas.append(atual)
+        if len(linhas) > 2:
+            linhas = linhas[:2]
+            while linhas[1] and d.textlength(linhas[1] + "…", font=self.fonte) > larg_max:
+                linhas[1] = linhas[1][:-1]
+            linhas[1] = linhas[1].rstrip() + "…"
+        return linhas
+
     def _legenda(self, im, texto):
-        d = ImageDraw.Draw(im)
         s = self.s
-        txt = texto if len(texto) <= 42 else texto[:40] + "…"
-        x0, y0, x1, y1 = d.textbbox((0, 0), txt, font=self.fonte)
-        w, h = x1 - x0, y1 - y0
-        pw, ph = w + 28 * s, h + 14 * s
-        bx, by = (self.W - pw) / 2, self.F + 10 * s
-        d.rounded_rectangle((bx, by, bx + pw, by + ph), radius=ph / 2, fill=(6, 14, 32, 215), outline=(110, 180, 255, 90))
-        d.text((bx + 14 * s - x0, by + 7 * s - y0), txt, font=self.fonte, fill=(216, 236, 255, 255))
+        camada = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(camada)
+        pad_x, pad_y = 16 * s, 7 * s
+        linhas = self._linhas(d, texto, self.W - 2 * pad_x - 8 * s)
+        alt_l = self.fonte.size * 1.3
+        larg = max(d.textlength(l, font=self.fonte) for l in linhas)
+        pw, ph = larg + 2 * pad_x, alt_l * len(linhas) + 2 * pad_y
+        bx, by = (self.W - pw) / 2, self.F + 6 * s
+        raio = min(ph / 2, 18 * s)
+        d.rounded_rectangle((bx, by, bx + pw, by + ph), radius=raio, fill=(6, 14, 32, 220), outline=(110, 180, 255, 90))
+        for i, l in enumerate(linhas):
+            lw = d.textlength(l, font=self.fonte)
+            d.text(((self.W - lw) / 2, by + pad_y + i * alt_l), l, font=self.fonte, fill=(216, 236, 255, 255))
+        im.alpha_composite(camada)
 
 
 # ======================================================================= animação (estado -> quadro)

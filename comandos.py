@@ -46,6 +46,23 @@ def ok_curto(l):
                    ["Listo", "Dale", "De una", "Hecho"])
 
 
+def pesquisar_e_falar(busca, lingua, ja_abriu):
+    """Fala um "deixa eu ver" na hora, pesquisa e devolve a resposta. Busca falhou: abre no navegador."""
+    navegador = NOME_NAVEGADOR.get(acoes.NAVEGADOR, "navegador")
+    if not pesquisa.eh_clima(busca) and acoes._falar:
+        acoes._falar(fala(lingua, ["Pera, deixa eu ver", "Só um segundo", "Deixa eu ver aqui"],
+                                  ["Hold up, lemme check", "One sec", "Lemme look that up"],
+                                  ["Déjame ver, parce", "Un segundo", "Ya te busco"]), lingua)
+    r = pesquisa.responder(busca, lingua, log=lambda t: FEITO.append(t))
+    if r:
+        return r
+    if not ja_abriu:
+        pesquisar(busca)
+    return fala(lingua, f"A busca não respondeu agora, abri no {navegador} pra você",
+                        f"Search ain't responding right now, I pulled it up in {navegador}",
+                        f"La búsqueda no respondió, te lo abrí en {navegador}")
+
+
 def responder(frase, lingua):
     global esperando
     navegador = NOME_NAVEGADOR.get(acoes.NAVEGADOR, "navegador")
@@ -165,9 +182,7 @@ def responder(frase, lingua):
     if busca:
         if acoes.CONFIG.get("pesquisa_abre_navegador", True):
             threading.Thread(target=pesquisar, args=(busca,), daemon=True).start()
-        r = pesquisa.responder(busca, lingua, log=lambda t: FEITO.append(t))
-        return r or fala(lingua, f"Abri no {navegador} pra você", f"I pulled it up in {navegador}",
-                                 f"Te lo abrí en {navegador}")
+        return pesquisar_e_falar(busca, lingua, ja_abriu=acoes.CONFIG.get("pesquisa_abre_navegador", True))
 
     # ---------- HORA ----------
     if tem(frase, ["que horas", "what time", "que hora"]):
@@ -179,9 +194,7 @@ def responder(frase, lingua):
 
     # ---------- PERGUNTA SOLTA ("quem ganhou a copa de 2022") ----------
     if any(frase.startswith(p + " ") for p in PERGUNTA) or tem(frase, ["clima", "weather", "temperatura"]):
-        r = pesquisa.responder(frase, lingua, log=lambda t: FEITO.append(t))
-        if r:
-            return r
+        return pesquisar_e_falar(frase, lingua, ja_abriu=False)
 
     # Nada bateu (termina com ? = ele já fica ouvindo de novo)
     return fala(lingua, ["Não peguei essa, fala de novo?", "Hmm, não entendi. Repete?"],

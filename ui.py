@@ -28,7 +28,7 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3.1"
+VERSAO = "0.3.2"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
 rosto = None           # o rosto (rosto_nativo.Rosto)

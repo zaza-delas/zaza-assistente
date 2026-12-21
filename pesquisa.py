@@ -3,7 +3,7 @@
 import json, re, os, html, urllib.parse, urllib.request, time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-MODELOS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
+MODELOS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 _parados = {}           # modelo -> até quando não tentar (limite estourado)
 
@@ -72,7 +72,7 @@ def clima(frase, lingua, cidade_padrao="Brasília"):
 # ---------------- busca + resumo ----------------
 def _tavily(consulta, chave, n=6):
     r = json.loads(_get("https://api.tavily.com/search", timeout=10,
-                        json_={"api_key": chave, "query": consulta, "max_results": n, "include_answer": "basic"}))
+                        json_={"api_key": chave, "query": consulta, "max_results": n, "include_answer": False}))
     res = [{"url": x.get("url", ""), "titulo": x.get("title", ""), "trecho": (x.get("content") or "")[:400]}
            for x in r.get("results", [])]
     if r.get("answer"):
@@ -81,7 +81,7 @@ def _tavily(consulta, chave, n=6):
 
 
 def _ddg(consulta, n=6):
-    t = _get("https://html.duckduckgo.com/html/", dados={"q": consulta, "kl": "br-pt"})
+    t = _get("https://html.duckduckgo.com/html/", timeout=5, dados={"q": consulta, "kl": "br-pt"})
     res = []
     for bloco in re.findall(r'<div class="result results_links.*?</div>\s*</div>', t, re.S)[:n]:
         tit = re.search(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', bloco, re.S)
@@ -117,7 +117,7 @@ def buscar(consulta, n=6, log=print):
 
 def texto_pagina(url, limite=2500):
     try:
-        t = _get(url, timeout=4)
+        t = _get(url, timeout=3)
     except Exception:
         return ""
     t = re.sub(r"(?is)<(script|style|nav|header|footer|noscript).*?</\1>", " ", t)
@@ -125,21 +125,33 @@ def texto_pagina(url, limite=2500):
     return re.sub(r"\s+", " ", t)[:limite]
 
 
+def _um_modelo(m, prompt, chave):
+    try:
+        r = json.loads(_get(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={chave}",
+                            timeout=7, json_={"contents": [{"parts": [{"text": prompt}]}]}))
+        txt = "".join(p.get("text", "") for p in r["candidates"][0]["content"]["parts"]).strip()
+        return txt or None
+    except urllib.error.HTTPError as e:
+        _parados[m] = time.time() + (3600 if e.code == 429 else 300)   # limite: 1 h de lado; fora do ar: 5 min
+    except Exception:
+        _parados[m] = time.time() + 120                                  # lento demais: 2 min de lado
+    return None
+
+
 def gemini(prompt, chave):
-    for m in MODELOS:
-        if _parados.get(m, 0) > time.time():
+    """Pergunta pra 2 modelos ao mesmo tempo e fica com o primeiro que responder."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    livres = [m for m in MODELOS if _parados.get(m, 0) <= time.time()] or MODELOS[:]
+    for grupo in (livres[:2], livres[2:]):
+        if not grupo:
             continue
-        try:
-            r = json.loads(_get(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={chave}",
-                                timeout=15, json_={"contents": [{"parts": [{"text": prompt}]}]}))
-            txt = "".join(p.get("text", "") for p in r["candidates"][0]["content"]["parts"]).strip()
-            if txt:
-                return txt
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                _parados[m] = time.time() + 3600        # limite: deixa esse modelo de lado por 1 h
-        except Exception:
-            pass
+        ex = ThreadPoolExecutor(len(grupo))
+        futs = [ex.submit(_um_modelo, m, prompt, chave) for m in grupo]
+        for f in as_completed(futs):
+            if f.result():
+                ex.shutdown(wait=False)
+                return f.result()
+        ex.shutdown(wait=False)
     return None
 
 
@@ -158,26 +170,29 @@ def responder(consulta, lingua, log=print):
     except Exception as e:
         log("clima: " + repr(e)[:120])
     res, fonte = buscar(consulta, log=log)
+    if not res:
+        log(f"pesquisa: a busca falhou ({time.time()-t0:.1f}s)")
+        return None                              # nunca chuta pela memória: quem chama abre no navegador
     chave = chave_gemini()
     if chave:
-        base = (f"Responda em {LINGUA_NOME.get(lingua, 'português')} em no máximo 2 frases curtas, do jeito que um amigo falaria, "
-                "pra ser lida em voz alta: sem markdown, sem listas, sem links, sem emoji. Hoje é " + time.strftime("%d/%m/%Y") + ". ")
-        if res:
-            fontes = "\n".join(f"- {r['titulo']}: {r['trecho']}" for r in res[:6])
+        fontes = "\n".join(f"- {r['titulo']}: {r['trecho']}" for r in res[:6])
+        pagina = ""
+        if fonte != "tavily":                    # o Tavily já traz o conteúdo; no DuckDuckGo lê a 1ª página
             url1 = next((r["url"] for r in res if r["url"]), "")
             pagina = texto_pagina(url1) if url1 else ""
-            prompt = (f"Pergunta do usuário (falada): {consulta}\n\nResultados de busca de agora:\n{fontes}\n\n"
-                      f"Trecho da primeira página:\n{pagina}\n\n" + base +
-                      "Responda pelos resultados, que são mais novos que o seu conhecimento.")
-        else:
-            prompt = (f"Pergunta do usuário (falada): {consulta}\n\n" + base +
-                      "A busca na internet falhou agora. Responda pelo que você sabe. Só avise que pode estar "
-                      "desatualizado se for algo que muda (preço, cargo, placar, notícia); fato fechado do passado não precisa de aviso.")
+        prompt = (f"Hoje é {time.strftime('%d/%m/%Y')}. Pergunta falada do usuário: {consulta}\n\n"
+                  f"Resultados de uma busca na internet feita AGORA:\n{fontes}\n\n"
+                  + (f"Trecho da primeira página:\n{pagina}\n\n" if pagina else "") +
+                  f"Responda em {LINGUA_NOME.get(lingua, 'português')}, em no máximo 2 frases curtas, como um amigo falaria, "
+                  "pra ser lida em voz alta: sem markdown, sem listas, sem links, sem emoji. "
+                  "Use SÓ os resultados acima: eles são mais novos que o seu conhecimento e valem mais que ele. "
+                  "Se os resultados se contradizem, fique com o mais recente. Se eles não respondem a pergunta, "
+                  "diga que não achou isso na busca. Não diga pra conferir a versão atualizada.")
         r = gemini(prompt, chave)
         if r:
-            log(f"pesquisa: gemini + {fonte or 'sem busca'} ({time.time()-t0:.1f}s)")
+            log(f"pesquisa: gemini + {fonte} ({time.time()-t0:.1f}s)")
             return re.sub(r"[*_#`]", "", r)
-    if res and res[0]["trecho"]:
+    if res[0]["trecho"]:
         log("pesquisa: sem gemini, lendo o trecho")
         return res[0]["trecho"].split(". ")[0][:220]
     return None
