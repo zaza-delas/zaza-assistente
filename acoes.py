@@ -98,6 +98,65 @@ def abrir_no_navegador(url="", qual=None):
 abrir_no_chrome = abrir_no_navegador     # nome antigo
 
 
+# ---------------- sites ("abre o instagram no chrome") ----------------
+# palavra que você fala -> (nome falado, endereço). Quer outro? Copia uma linha.
+SITES = {
+    "youtube": ("YouTube", "https://www.youtube.com"),
+    "instagram": ("Instagram", "https://www.instagram.com"), "insta": ("Instagram", "https://www.instagram.com"),
+    "gmail": ("Gmail", "https://mail.google.com"), "email": ("Gmail", "https://mail.google.com"),
+    "github": ("GitHub", "https://github.com"), "git hub": ("GitHub", "https://github.com"),
+    "google drive": ("Drive", "https://drive.google.com"), "drive": ("Drive", "https://drive.google.com"),
+    "google docs": ("Docs", "https://docs.google.com"), "planilha": ("Planilhas", "https://sheets.google.com"),
+    "agenda": ("Agenda", "https://calendar.google.com"), "calendar": ("Agenda", "https://calendar.google.com"),
+    "google": ("Google", "https://www.google.com"),
+    "chatgpt": ("ChatGPT", "https://chatgpt.com"), "chat gpt": ("ChatGPT", "https://chatgpt.com"),
+    "gemini": ("Gemini", "https://gemini.google.com"), "claude": ("Claude", "https://claude.ai"),
+    "twitter": ("X", "https://x.com"), "tiktok": ("TikTok", "https://www.tiktok.com"), "tik tok": ("TikTok", "https://www.tiktok.com"),
+    "reddit": ("Reddit", "https://www.reddit.com"), "twitch": ("Twitch", "https://www.twitch.tv"),
+    "facebook": ("Facebook", "https://www.facebook.com"), "linkedin": ("LinkedIn", "https://www.linkedin.com"),
+    "whatsapp": ("WhatsApp", "https://web.whatsapp.com"), "whats": ("WhatsApp", "https://web.whatsapp.com"),
+    "netflix": ("Netflix", "https://www.netflix.com"), "spotify": ("Spotify", "https://open.spotify.com"),
+    "discord": ("Discord", "https://discord.com/app"), "hotmart": ("Hotmart", "https://app.hotmart.com"),
+    "todoist": ("Todoist", "https://app.todoist.com"), "ometv": ("OmeTV", "https://ome.tv"), "ome tv": ("OmeTV", "https://ome.tv"),
+}
+# esses têm app no PC: sem falar o navegador, "abre o spotify" abre o app
+SITES_COM_APP = {"whatsapp", "whats", "netflix", "spotify", "discord"}
+
+
+def achar_site(texto):
+    """'o instagram pra mim' -> ('Instagram', url). Palavra mais comprida primeiro (google drive antes de google)."""
+    for k in sorted(SITES, key=len, reverse=True):
+        if tem(texto, [k]):
+            return k, SITES[k]
+    return None, None
+
+
+# ---------------- desligar / reiniciar o PC ----------------
+DESLIGA_PENDENTE = None      # "desligar" ou "reiniciar" quando tem um agendado
+
+
+def desligar_pc(segundos=15, reiniciar=False):
+    """Agenda pelo próprio Windows (ele mostra o aviso). Cancela com cancelar_desligar()."""
+    global DESLIGA_PENDENTE
+    modo = "/r" if reiniciar else "/s"
+    _log(f"{'reiniciar' if reiniciar else 'desligar'} pc {segundos}s")
+    DESLIGA_PENDENTE = "reiniciar" if reiniciar else "desligar"
+    if TESTE:
+        return
+    subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=0x08000000)   # troca um que já tava marcado
+    subprocess.run(["shutdown", modo, "/t", str(int(segundos))], capture_output=True, creationflags=0x08000000)
+
+
+def cancelar_desligar():
+    global DESLIGA_PENDENTE
+    _log("cancelar desligar")
+    tinha, DESLIGA_PENDENTE = DESLIGA_PENDENTE, None
+    if not TESTE:
+        r = subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=0x08000000)
+        return tinha is not None or r.returncode == 0
+    return tinha is not None
+
+
 def fechar(exe):
     _log(f"fechar {exe}")
     if not TESTE:

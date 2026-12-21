@@ -5,6 +5,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 ARQ = os.path.join(AQUI, "config.json")
 _trava = threading.Lock()
 
+# dicas antigas: se o config.json salvou a de fábrica, troca pela nova
+DICAS_VELHAS = {'pt': 'Abre o CS. Abre o YouTube no Chrome. Abre o Spotify. Fecha o Discord. Aumenta o volume. Próxima música. Timer de 10 minutos. Pesquisa no Google.', 'en': 'Open CS. Open YouTube in Chrome. Open Spotify. Close Discord. Turn it up. Next song. Set a timer for 10 minutes. Search Google for.', 'es': 'Abre el CS. Abre YouTube en Chrome. Abre Spotify. Cierra Discord. Sube el volumen. Siguiente canción. Temporizador de 10 minutos. Busca en Google.'}
+
 PADRAO = {
     "whisper": "small",
     "whisper_threads": 4,
@@ -22,9 +25,9 @@ PADRAO = {
     "atualizar_sozinho": True,
     "atalho_calar": "Ctrl+Alt+Z",
     "dica_whisper": {
-        "pt": "Abre o CS. Abre o YouTube no Chrome. Abre o Spotify. Fecha o Discord. Aumenta o volume. Próxima música. Timer de 10 minutos. Pesquisa no Google.",
-        "en": "Open CS. Open YouTube in Chrome. Open Spotify. Close Discord. Turn it up. Next song. Set a timer for 10 minutes. Search Google for.",
-        "es": "Abre el CS. Abre YouTube en Chrome. Abre Spotify. Cierra Discord. Sube el volumen. Siguiente canción. Temporizador de 10 minutos. Busca en Google.",
+        "pt": "Abre o CS. Abre o YouTube no Chrome. Abre o Instagram no Brave. Abre o Spotify. Fecha o Discord. Aumenta o volume. Próxima música. Timer de 10 minutos. Pesquisa no Google. Desliga o PC.",
+        "en": "Open CS. Open YouTube in Chrome. Open Instagram in Brave. Open Spotify. Close Discord. Turn it up. Next song. Set a timer for 10 minutes. Search Google for. Shut down the PC.",
+        "es": "Abre el CS. Abre YouTube en Chrome. Abre Instagram en Brave. Abre Spotify. Cierra Discord. Sube el volumen. Siguiente canción. Temporizador de 10 minutos. Busca en Google. Apaga el PC.",
     },
 }
 
@@ -51,6 +54,9 @@ def ler():
                 cfg[k] = v
     except FileNotFoundError:
         pass
+    for lg, txt in DICAS_VELHAS.items():
+        if cfg["dica_whisper"].get(lg) == txt:
+            cfg["dica_whisper"][lg] = PADRAO["dica_whisper"][lg]
     return cfg
 
 

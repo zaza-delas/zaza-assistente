@@ -28,7 +28,7 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3.3"
+VERSAO = "0.3.4"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
 rosto = None           # o rosto (rosto_nativo.Rosto)
@@ -39,7 +39,8 @@ saindo = False
 COMANDOS_BASE = [
     ["Abrir ou fechar qualquer programa do PC", ["abre o obs", "close steam", "abre el premiere"]],
     ["Abrir o CS", ["abre o cs", "open counter", "abre el cs"]],
-    ["Abrir o YouTube no seu navegador", ["abre o youtube", "open youtube"]],
+    ["Abrir site no navegador que você falar", ["abre o instagram no chrome", "open youtube in brave", "abre o github"]],
+    ["Desligar ou reiniciar o PC (e cancelar)", ["desliga o pc", "desliga o pc daqui 1 hora", "reinicia o pc", "cancela"]],
     ["Volume, mudo, pausa, próxima", ["aumenta", "turn it down", "siguiente"]],
     ["Timer (e cancelar)", ["timer de 10 minutos", "set a 10 minute timer", "stop timer"]],
     ["Pesquisar e responder falando", ["pesquisa no google…", "search for…", "busca…"]],
