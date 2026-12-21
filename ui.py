@@ -28,7 +28,7 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3.2"
+VERSAO = "0.3.3"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
 rosto = None           # o rosto (rosto_nativo.Rosto)
@@ -118,6 +118,13 @@ class Tela:
     def _entregar(self):
         while True:
             try:
+                self._entregar_um()
+            except Exception as e:                   # um erro aqui nunca pode parar o rosto de vez
+                log("tela:", repr(e)[:150])
+
+    def _entregar_um(self):
+        if True:
+            try:
                 msg = self.fila.get(timeout=0.04)
             except queue.Empty:
                 msg = None
@@ -126,7 +133,7 @@ class Tela:
                 if rosto:
                     rosto.volume(v)
             if not msg:
-                continue
+                return
             if msg[0] == "estado":
                 _, e, texto = msg
                 if rosto:
@@ -187,6 +194,8 @@ class Api:
             motor.aplicar_config(cfg)
             if cfg.get("microfone") != antes.get("microfone"):
                 motor.reabrir_mic = True
+        if cfg.get("atalho_calar") != antes.get("atalho_calar"):
+            trocar_atalho()
         if cfg.get("iniciar_com_windows") != antes.get("iniciar_com_windows"):
             try:
                 C.iniciar_com_windows(cfg.get("iniciar_com_windows"))
@@ -279,18 +288,65 @@ def abrir_painel():
         pass
 
 
+_atalho_thread = [0]
+_atalho_ativo = [""]
+
+
+def _atalho_codigo(txt):
+    """'Ctrl+Alt+Z' -> (mods, vk). None se não der pra entender."""
+    mods, vk = 0x4000, None                       # 0x4000 = não repetir segurando
+    for p in [x.strip().lower() for x in (txt or "").split("+") if x.strip()]:
+        if p in ("ctrl", "control"):
+            mods |= 0x0002
+        elif p == "alt":
+            mods |= 0x0001
+        elif p == "shift":
+            mods |= 0x0004
+        elif p in ("win", "windows"):
+            mods |= 0x0008
+        elif len(p) == 1 and p.isalnum():
+            vk = ord(p.upper())
+        elif p.startswith("f") and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
+            vk = 0x6F + int(p[1:])
+        elif p in ("space", "espaço", "espaco"):
+            vk = 0x20
+        elif p == "pause":
+            vk = 0x13
+    return (mods, vk) if vk else None
+
+
+def _registrar_atalho():
+    txt = C.ler().get("atalho_calar", "Ctrl+Alt+Z")
+    u32.UnregisterHotKey(None, 1)
+    cod = _atalho_codigo(txt)
+    if not cod:
+        log("atalho inválido:", txt)
+        return
+    if u32.RegisterHotKey(None, 1, cod[0], cod[1]):
+        _atalho_ativo[0] = txt
+        log("atalho pra calar:", txt)
+    else:
+        _atalho_ativo[0] = ""
+        log(f"atalho {txt} já está em uso por outro programa")
+
+
 def atalho_calar():
-    """Ctrl + Alt + Z em qualquer lugar: cala e para de gravar."""
+    """Atalho (padrão Ctrl + Alt + Z) em qualquer lugar: cala e para de gravar."""
     if not WIN:
         return
-    MOD = 0x0001 | 0x0002 | 0x4000      # Alt + Ctrl + sem repetir
-    if not u32.RegisterHotKey(None, 1, MOD, ord("Z")):
-        log("atalho Ctrl+Alt+Z já está em uso por outro programa")
-        return
+    _atalho_thread[0] = ctypes.windll.kernel32.GetCurrentThreadId()
+    _registrar_atalho()
     msg = wintypes.MSG()
     while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
         if msg.message == 0x0312 and motor:          # WM_HOTKEY
             motor.cancelar()
+        elif msg.message == 0x8001:                  # pedido pra trocar o atalho
+            _registrar_atalho()
+
+
+def trocar_atalho():
+    if WIN and _atalho_thread[0]:
+        u32.PostThreadMessageW(_atalho_thread[0], 0x8001, 0, 0)
 
 
 def sair():
@@ -359,8 +415,9 @@ def procurar_atualizacao():
     try:
         r = atualizar.checar()
     except Exception as e:
-        ultima_checagem.update(quando=time.strftime("%H:%M"), resultado="sem internet ou GitHub fora do ar")
-        log("atualização: " + repr(e)[:150])
+        ultima_checagem.update(quando=time.strftime("%H:%M"),
+                               resultado="não consegui falar com o GitHub (" + type(e).__name__ + ")")
+        log("atualização: " + repr(e)[:150] + " | api: " + atualizar.ultimo_erro)
         return ultima_checagem["resultado"]
     if not r:
         ultima_checagem.update(quando=time.strftime("%H:%M"), resultado="já está na versão mais nova")

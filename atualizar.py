@@ -10,7 +10,7 @@ ARQ_VERSAO = os.path.join(AQUI, "versao.json")
 ANTERIOR = os.path.join(AQUI, ".anterior")
 TESTANDO = os.path.join(AQUI, ".testando")
 # nunca sobrescrever nem apagar
-SEUS = {"config.json", "rotinas.json", "chaves.json", "programas.json", "versao.json", "app.log",
+SEUS = {"config.json", "rotinas.json", "chaves.json", "programas.json", "versao.json", "app.log", "historico.jsonl",
         ".testando", ".anterior", "venv", "cache_voz", "dados-janela", "__pycache__"}
 
 
@@ -28,14 +28,42 @@ def _get(url, timeout=20):
         return r.read()
 
 
+ultimo_erro = ""
+
+
+def _sha_sem_api():
+    """Plano B (a API do GitHub tem limite por hora): lê o ramo direto do git do GitHub."""
+    t = _get(f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack").decode("latin-1")
+    import re
+    m = re.search(r"([0-9a-f]{40}) refs/heads/" + RAMO, t)
+    if not m:
+        raise RuntimeError("não achei o ramo no GitHub")
+    sha = m.group(1)
+    msg = "versão nova"
+    try:
+        feed = _get(f"https://github.com/{REPO}/commits/{RAMO}.atom").decode("utf-8", "replace")
+        titulos = re.findall(r"<title>\s*([^<]+?)\s*</title>", feed)
+        if len(titulos) > 1:
+            import html
+            msg = html.unescape(titulos[1])
+    except Exception:
+        pass
+    return sha, msg
+
+
 def checar():
     """Devolve (sha, mensagem) se tiver versão nova, senão None."""
-    d = json.loads(_get(f"https://api.github.com/repos/{REPO}/commits/{RAMO}"))
-    sha = d["sha"]
+    global ultimo_erro
+    try:
+        d = json.loads(_get(f"https://api.github.com/repos/{REPO}/commits/{RAMO}"))
+        sha, msg = d["sha"], d["commit"]["message"].splitlines()[0]
+    except Exception as e:
+        ultimo_erro = repr(e)[:150]
+        sha, msg = _sha_sem_api()
     v = versao_local()
     if sha in (v.get("sha"), v.get("pulada")):
         return None
-    return sha, d["commit"]["message"].splitlines()[0]
+    return sha, msg
 
 
 def _hash(p):

@@ -24,7 +24,27 @@ from openwakeword.vad import VAD
 BLOCO = 1280                  # 80 ms de áudio a 16 kHz
 LINGUAS = ("pt", "en", "es")
 INICIO_WAKE = {"hey", "hei", "ei", "yo", "sup", "zaza", "sasa", "zazza", "zasa"}
-HISTORICO = collections.deque(maxlen=60)
+HISTORICO = collections.deque(maxlen=300)
+ARQ_HIST = os.path.join(AQUI, "historico.jsonl")     # fica salvo: sobrevive ao fechar (e é a base pra ele aprender)
+
+
+def carregar_historico():
+    try:
+        with open(ARQ_HIST, encoding="utf-8") as f:
+            linhas = f.readlines()
+    except FileNotFoundError:
+        return
+    for l in linhas[-300:]:
+        try:
+            HISTORICO.appendleft(json.loads(l))
+        except Exception:
+            pass
+    if len(linhas) > 5000:                          # arquivo não cresce sem fim: guarda as 3000 últimas
+        with open(ARQ_HIST, "w", encoding="utf-8") as f:
+            f.writelines(linhas[-3000:])
+
+
+carregar_historico()
 _log_arq = None
 
 
@@ -117,9 +137,14 @@ class Assistente:
             self.tela.estado("esperando")
 
     def registrar(self, ouviu, lingua, fez, resposta):
-        item = {"hora": time.strftime("%H:%M"), "ouviu": ouviu, "lingua": lingua,
+        item = {"dia": time.strftime("%d/%m"), "hora": time.strftime("%H:%M"), "ouviu": ouviu, "lingua": lingua,
                 "fez": fez, "resposta": resposta or ""}
         HISTORICO.appendleft(item)
+        try:
+            with open(ARQ_HIST, "a", encoding="utf-8") as f:
+                f.write(json.dumps(item, ensure_ascii=False) + "\n")
+        except Exception as e:
+            log("histórico: " + repr(e)[:100])
         self.tela.historico(item)
 
     # ---------- uma fatia de 80 ms de áudio ----------

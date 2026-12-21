@@ -197,7 +197,7 @@ input[type=range]{width:100%;accent-color:var(--destaque)}
         <h3>Geral</h3>
         <div class="par">Ligar junto com o Windows <button class="chave" role="switch" id="iniciar"></button></div>
         <div class="par">Usar a placa de vídeo <button class="chave" role="switch" id="placa"></button></div>
-        <div class="par">Atalho pra calar <span class="fala">Ctrl + Alt + Z</span></div>
+        <div class="par">Atalho pra calar <button class="btn fantasma peq" id="atalho">Ctrl+Alt+Z</button></div>
         <span class="aviso" id="aviso-reinicio" hidden>Placa de vídeo muda quando reiniciar o assistente.</span>
       </div>
     </div>
@@ -247,7 +247,8 @@ function desenharRotinas(){
 }
 function desenharBase(){$('lista-base').innerHTML=D.comandos_base.map(([f,ex])=>`<tr><td>${esc(f)}</td><td><div class="falas">${ex.map(chip).join('')}</div></td></tr>`).join('')}
 function desenharHist(h){
-  $('lista-hist').innerHTML=h.length?h.map(x=>`<li><span class="hora">${esc(x.hora)}</span><span>${esc(x.ouviu)}<span class="lingua">${esc(x.lingua)}</span></span>
+  const hoje=new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+  $('lista-hist').innerHTML=h.length?h.map(x=>`<li><span class="hora">${x.dia&&x.dia!==hoje?esc(x.dia)+'<br>':''}${esc(x.hora)}</span><span>${esc(x.ouviu)}<span class="lingua">${esc(x.lingua)}</span></span>
     <span class="fez">${esc(x.fez)}${x.resposta?' · disse: '+esc(x.resposta):''}</span></li>`).join(''):'<p class="vazio">Ainda nada. Fala "hey zaza" e um pedido.</p>';
 }
 function preencherVozes(id,lista,atual){$(id).innerHTML=lista.map(([v,n])=>`<option value="${v}" ${v===atual?'selected':''}>${esc(n)}</option>`).join('')}
@@ -260,6 +261,7 @@ function desenharAjustes(){
   $('pos').value=c.posicao||'meio';
   $('iniciar').setAttribute('aria-checked',!!c.iniciar_com_windows);
   $('placa').setAttribute('aria-checked',c.placa_de_video!==false);
+  $('atalho').textContent=c.atalho_calar||'Ctrl+Alt+Z';
   $('nav').value=c.navegador||'brave';
   $('pesq-nav').setAttribute('aria-checked',c.pesquisa_abre_navegador!==false);
   $('sons').setAttribute('aria-checked',c.sons_ligados!==false);
@@ -278,6 +280,7 @@ async function salvarCfg(msg){
   c.mostrar_legenda=$('legenda').getAttribute('aria-checked')==='true';
   c.posicao=$('pos').value;
   c.iniciar_com_windows=$('iniciar').getAttribute('aria-checked')==='true';
+  c.atalho_calar=$('atalho').textContent;
   c.navegador=$('nav').value;
   c.pesquisa_abre_navegador=$('pesq-nav').getAttribute('aria-checked')==='true';
   c.sons_ligados=$('sons').getAttribute('aria-checked')==='true';
@@ -342,6 +345,25 @@ $('vol-sons').oninput=()=>$('vol-n').textContent=$('vol-sons').value;
 ['sens','mic','v-pt','v-en','v-es','pos','nav'].forEach(id=>$(id).onchange=()=>salvarCfg());
 $('vol-sons').onchange=async()=>{await salvarCfg('Volume salvo');api().testar_som()};
 $('testar-som').onclick=()=>api().testar_som();
+// trocar o atalho: clica e aperta a combinação
+let gravandoAtalho=false;
+$('atalho').onclick=()=>{gravandoAtalho=true;$('atalho').textContent='Aperte a combinação…';$('atalho').focus()};
+document.addEventListener('keydown',async e=>{
+  if(!gravandoAtalho)return;
+  e.preventDefault();
+  if(e.key==='Escape'){gravandoAtalho=false;$('atalho').textContent=D.cfg.atalho_calar||'Ctrl+Alt+Z';return}
+  if(['Control','Alt','Shift','Meta'].includes(e.key))return;
+  let tecla=null;
+  if(/^Key[A-Z]$/.test(e.code))tecla=e.code.slice(3);
+  else if(/^Digit[0-9]$/.test(e.code))tecla=e.code.slice(5);
+  else if(/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code))tecla=e.code;
+  else if(e.code==='Space')tecla='Space';
+  else if(e.code==='Pause')tecla='Pause';
+  if(!tecla){toast('Use letra, número, F1-F12, espaço ou Pause');return}
+  const mods=[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Win'].filter(Boolean);
+  if(!mods.length&&!/^F|Pause/.test(tecla)){toast('Junte com Ctrl, Alt ou Shift');return}
+  gravandoAtalho=false;$('atalho').textContent=[...mods,tecla].join('+');
+  await salvarCfg('Atalho trocado');});
 $('procurar-atu').onclick=async()=>{$('atu-res').textContent='Procurando…';const r=await api().procurar_atualizacao();$('atu-res').textContent=r};
 document.querySelectorAll('[data-chave]').forEach(b=>b.onclick=async()=>{
   const nome=b.dataset.chave, campo=$('ch-'+nome), v=campo.value.trim(); if(!v){toast('Cole a chave primeiro');campo.focus();return}
@@ -349,7 +371,7 @@ document.querySelectorAll('[data-chave]').forEach(b=>b.onclick=async()=>{
 $('testar-rosto').onclick=()=>api().testar_rosto();
 
 // histórico ao vivo
-window.novoHistorico=item=>{if(!D)return;D.historico.unshift(item);D.historico=D.historico.slice(0,60);desenharHist(D.historico)};
+window.novoHistorico=item=>{if(!D)return;D.historico.unshift(item);D.historico=D.historico.slice(0,300);desenharHist(D.historico)};
 window.atualizarStatus=s=>{if(!D)return;D.status=s;desenharStatus()};
 
 window.addEventListener('pywebviewready',async()=>{await carregar();D.placaInicial=D.cfg.placa_de_video!==false});

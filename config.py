@@ -20,6 +20,7 @@ PADRAO = {
     "sons_ligados": True,
     "volume_sons": 70,
     "atualizar_sozinho": True,
+    "atalho_calar": "Ctrl+Alt+Z",
     "dica_whisper": {
         "pt": "Abre o CS. Abre o YouTube no Chrome. Abre o Spotify. Fecha o Discord. Aumenta o volume. Próxima música. Timer de 10 minutos. Pesquisa no Google.",
         "en": "Open CS. Open YouTube in Chrome. Open Spotify. Close Discord. Turn it up. Next song. Set a timer for 10 minutes. Search Google for.",
