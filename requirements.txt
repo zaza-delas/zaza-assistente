@@ -1,0 +1,10 @@
+openwakeword==0.6.0
+faster-whisper
+sounddevice
+edge-tts
+miniaudio
+soundfile
+numpy
+pywebview
+pystray
+pillow

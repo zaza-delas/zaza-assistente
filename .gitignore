@@ -1,0 +1,17 @@
+venv/
+__pycache__/
+config.json
+rotinas.json
+chaves.json
+programas.json
+versao.json
+app.log
+cache_voz/
+dados-janela/
+.anterior/
+.testando
+_lnk.txt
+modelos/melspectrogram.*
+modelos/embedding_model.*
+modelos/silero_vad.*
+ui/zaza.ico.bak
