@@ -80,17 +80,68 @@ def exe_navegador(qual=None):
     return None
 
 
-def abrir_no_navegador(url="", qual=None):
+# ---------------- perfis (Chrome/Brave/Edge com mais de um perfil) ----------------
+# Sem dizer o perfil, o Chrome abre a tela "Quem está usando o Chrome?" e o site não abre.
+# Então sempre vai um perfil: o que você falou ("no chrome do isaias espanhol") ou o último que você usou.
+_DADOS = {"chrome": r"%LocalAppData%\Google\Chrome\User Data",
+          "brave": r"%LocalAppData%\BraveSoftware\Brave-Browser\User Data",
+          "edge": r"%LocalAppData%\Microsoft\Edge\User Data"}
+
+
+def _estado_local(qual):
+    import json
+    p = os.path.join(os.path.expandvars(_DADOS.get(qual, "")), "Local State")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f).get("profile", {})
+    except Exception:
+        return {}
+
+
+def perfis(qual):
+    """{'Profile 2': 'isaias espanhol', 'Default': 'isaiah', ...} (nome limpo)"""
+    cache = _estado_local(qual).get("info_cache", {})
+    return {pasta: limpar(info.get("name") or info.get("shortcut_name") or "") for pasta, info in cache.items()}
+
+
+def perfil_falado(frase, qual):
+    """Acha o nome de um perfil na frase. Devolve (pasta, nome) ou (None, None)."""
+    ps = {k: v for k, v in perfis(qual).items() if v}
+    for pasta, nome in sorted(ps.items(), key=lambda x: len(x[1]), reverse=True):
+        if tem(frase, [nome]):
+            return pasta, nome
+    # palavra que só um perfil tem ("no chrome do espanhol")
+    for pasta, nome in ps.items():
+        for w in nome.split():
+            if len(w) >= 4 and sum(w in n.split() for n in ps.values()) == 1 and tem(frase, [w]):
+                return pasta, w
+    return None, None
+
+
+def perfil_padrao(qual):
+    st = _estado_local(qual)
+    ultimo = st.get("last_used")
+    if ultimo:
+        return ultimo
+    return "Default" if st.get("info_cache") else None
+
+
+def abrir_no_navegador(url="", qual=None, perfil=None):
     qual = qual or NAVEGADOR
-    _log(f"{qual} {url}")
+    if qual in _DADOS:
+        perfil = perfil or perfil_padrao(qual)
+    else:
+        perfil = None
+    _log(f"{qual} {url}" + (f" [perfil {perfil}]" if perfil else ""))
     if TESTE:
         return
+    extra = [f"--profile-directory={perfil}"] if perfil else []
     exe = exe_navegador(qual)
     if exe:
-        subprocess.Popen([exe] + ([url] if url else []))
+        subprocess.Popen([exe] + extra + ([url] if url else []))
     elif qual in ("brave", "chrome", "edge"):          # não achou o .exe: o Windows procura
         nome = {"brave": "brave", "chrome": "chrome", "edge": "msedge"}[qual]
-        subprocess.Popen(["cmd", "/c", "start", "", nome] + ([url] if url else []), creationflags=0x08000000)
+        subprocess.Popen(["cmd", "/c", "start", "", nome] + extra + ([url] if url else []), creationflags=0x08000000)
     elif url:
         os.startfile(url)
 

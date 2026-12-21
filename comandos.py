@@ -88,10 +88,13 @@ def endereco(texto):
 def abrir_site(frase, lingua, qual):
     """Abre o que ele falou no navegador `qual` (None = o padrão). Devolve a fala, ou None se não tinha site."""
     nome_nav = NOME_NAVEGADOR.get(qual or acoes.NAVEGADOR, "navegador")
+    perfil, nome_perfil = perfil_falado(frase, qual or acoes.NAVEGADOR)
     resto = o_que_abrir(frase)
+    if nome_perfil:                                # "no chrome do isaias espanhol": o nome não é o site
+        resto = " ".join(w for w in resto.split() if w not in nome_perfil.split())
     _, site = achar_site(resto) if resto else (None, None)
     if site:
-        abrir_no_navegador(site[1], qual)
+        abrir_no_navegador(site[1], qual, perfil)
         return ok_abrir(lingua, site[0]) if not qual else \
             fala(lingua, [f"Fechou, {site[0]} no {nome_nav}", f"Já é, abrindo o {site[0]} no {nome_nav}"],
                          [f"Bet, {site[0]} in {nome_nav}", f"Say less, opening {site[0]} in {nome_nav}"],
@@ -99,13 +102,13 @@ def abrir_site(frase, lingua, qual):
     if not qual:
         return None
     if not resto:                                  # "abre o chrome"
-        abrir_no_navegador("", qual)
+        abrir_no_navegador("", qual, perfil)
         return ok_abrir(lingua, nome_nav)
     url = endereco(resto)
     if url:
-        abrir_no_navegador(url, qual)
+        abrir_no_navegador(url, qual, perfil)
         return ok_abrir(lingua, url.replace("https://", ""))
-    abrir_no_navegador("https://www.google.com/search?q=" + acoes.urllib.parse.quote(resto), qual)
+    abrir_no_navegador("https://www.google.com/search?q=" + acoes.urllib.parse.quote(resto), qual, perfil)
     return fala(lingua, f"Não conheço esse site, pesquisei {resto} no {nome_nav}",
                         f"Don't know that site, I searched {resto} in {nome_nav}",
                         f"No conozco ese sitio, busqué {resto} en {nome_nav}")
