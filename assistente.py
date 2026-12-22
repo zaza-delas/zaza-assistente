@@ -206,8 +206,7 @@ class Assistente:
         perguntou = False
         try:
             t = time.time()
-            _, _, probs = self.whisper.detect_language(audio)
-            lingua = max((p for p in probs if p[0] in LINGUAS), key=lambda p: p[1])[0]
+            lingua = C.lingua(self.cfg)               # idioma escolhido nos Ajustes: ouve e responde só nele
             dica = self.cfg.get("dica_whisper", {}).get(lingua, "")
             falas = [f for r in rotinas.ler() if r.get("ligada", True) for f in r.get("falas", [])]
             if falas:                                   # ajuda o Whisper a acertar as suas frases

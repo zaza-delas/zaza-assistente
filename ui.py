@@ -28,7 +28,7 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3.5"
+VERSAO = "0.3.6"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
 rosto = None           # o rosto (rosto_nativo.Rosto)
@@ -161,6 +161,41 @@ def avisar_status():
 
 
 # ---------------------------------------------------------------- o que a janela chama
+def mascarar(chave):
+    """'tvly-abc...xyz' -> 'tvly-…xyz' (mostra que tem chave salva sem expor ela)."""
+    chave = (chave or "").strip()
+    if not chave:
+        return ""
+    if len(chave) <= 10:
+        return "…" + chave[-2:]
+    return chave[:5] + "…" + chave[-3:]
+
+
+def lingua_atual():
+    return C.lingua(motor.cfg if motor else C.ler())
+
+
+def trocar_lingua(lg):
+    """Troca o idioma (bandeja ou Ajustes) e avisa a janela."""
+    if lg not in C.LINGUAS:
+        return
+    cfg = C.ler()
+    cfg["lingua"] = lg
+    C.gravar(cfg)
+    if motor:
+        motor.aplicar_config(cfg)
+    log("🌐 idioma:", C.NOMES_LINGUA[lg])
+    try:
+        tela._js(painel, f"if(typeof D!=='undefined'&&D&&D.cfg){{D.cfg.lingua='{lg}';desenharAjustes()}}")
+    except Exception:
+        pass
+    if icone:
+        try:
+            icone.update_menu()
+        except Exception:
+            pass
+
+
 class Api:
     def dados(self):
         ch = C.ler_chaves()
@@ -168,14 +203,15 @@ class Api:
         return {"cfg": C.ler(), "vozes_opcoes": C.VOZES_OPCOES, "microfones": C.microfones(),
                 "rotinas": rotinas.ler(), "tipos": rotinas.TIPOS, "comandos_base": COMANDOS_BASE,
                 "historico": list(HISTORICO), "status": status(),
-                "chaves": {k: bool(ch.get(k)) for k in ("gemini", "tavily")},
+                "chaves": {k: mascarar(ch.get(k)) for k in ("gemini", "tavily")},
                 "versao": {"numero": VERSAO, "mensagem": v.get("mensagem", ""), "quando": v.get("quando", ""),
                            "checagem": ultima_checagem}}
 
     def salvar_chave(self, nome, valor):
         if nome in ("gemini", "tavily"):
             C.gravar_chaves({nome: valor})
-        return True
+            return mascarar(C.ler_chaves().get(nome))
+        return ""
 
     def procurar_atualizacao(self):
         return procurar_atualizacao()
@@ -204,6 +240,11 @@ class Api:
                 log("iniciar com o Windows:", repr(e))
         if rosto:
             rosto.legenda(cfg.get("mostrar_legenda", True))
+        if icone and cfg.get("lingua") != antes.get("lingua"):
+            try:
+                icone.update_menu()                 # marca o idioma novo na bandeja
+            except Exception:
+                pass
         return True
 
     def salvar_rotinas(self, lista):
@@ -219,7 +260,7 @@ class Api:
         return True
 
     def testar(self, rotina):
-        threading.Thread(target=rotinas.rodar, args=(rotina, "pt", log), daemon=True).start()
+        threading.Thread(target=rotinas.rodar, args=(rotina, lingua_atual(), log), daemon=True).start()
         return True
 
     def escolher_exe(self):
@@ -233,7 +274,9 @@ class Api:
             import voz
             tela.estado("ouvindo", ""); time.sleep(1.6)
             tela.estado("pensando", "abre o youtube"); time.sleep(1.2)
-            voz.falar("Oi, Zaza. Tô funcionando.", "pt")
+            lg = lingua_atual()
+            voz.falar({"pt": "Oi, Zaza. Tô funcionando.", "en": "Yo Zaza, I'm up and running.",
+                       "es": "Hola, Zaza. Estoy funcionando."}[lg], lg)
             time.sleep(0.5); voz.esperar_fim(10)
             tela.estado("esperando")
         threading.Thread(target=seq, daemon=True).start()
@@ -274,6 +317,10 @@ def bandeja():
     icone = pystray.Icon("zaza", criar_icone_img(), "Zaza Assistente", menu=pystray.Menu(
         pystray.MenuItem("Abrir o Zaza Assistente", abrir, default=True),
         pystray.MenuItem(lambda i: "Voltar a ouvir" if motor and motor.pausado else "Pausar escuta", pausar),
+        pystray.MenuItem("Idioma", pystray.Menu(*[
+            pystray.MenuItem(C.NOMES_LINGUA[lg], (lambda lg: lambda i, it: trocar_lingua(lg))(lg),
+                             checked=(lambda lg: lambda it: lingua_atual() == lg)(lg), radio=True)
+            for lg in C.LINGUAS])),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Sair", lambda i, it: sair()),
     ))
@@ -393,7 +440,9 @@ def ligar_motor():
             tela.historico({"hora": time.strftime("%H:%M"), "ouviu": "Atualizado", "lingua": "app",
                             "fez": v.get("mensagem", ""), "resposta": ""})
             import voz
-            voz.falar("Atualizei. Tô na versão nova.", "pt")
+            lg = lingua_atual()
+            voz.falar({"pt": "Atualizei. Tô na versão nova.", "en": "Updated. I'm on the new version.",
+                       "es": "Listo, me actualicé."}[lg], lg)
         motor.microfone()
     except Exception:
         log("❌ o motor caiu:\n" + traceback.format_exc())

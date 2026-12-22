@@ -82,6 +82,8 @@ td{padding:10px;border-bottom:1px solid var(--linha);vertical-align:top}
 input[type=range]{width:100%;accent-color:var(--destaque)}
 .escala{display:flex;justify-content:space-between;font-size:11px;color:var(--fraco)}
 .aviso{font-size:12px;color:var(--alerta)}
+.salva{font-size:13px;color:var(--fraco);font-family:ui-monospace,Consolas,monospace}
+.salva.tem{color:#7ee2a8}
 .hist li{list-style:none;display:grid;grid-template-columns:52px 1fr;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--linha);font-size:13px}
 .hist{margin:0;padding:0}
 .hist .hora{color:var(--fraco);font-variant-numeric:tabular-nums}
@@ -155,11 +157,11 @@ input[type=range]{width:100%;accent-color:var(--destaque)}
           <div class="escala"><span>Menos alarme falso</span><span>Acorda mais fácil</span></div></div>
       </div>
       <div class="cartao">
-        <h3>Microfone e voz</h3>
+        <h3>Idioma, microfone e voz</h3>
+        <div class="campo"><label for="lingua">Idioma (ouve e responde só nele)</label>
+          <select id="lingua"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option></select></div>
         <div class="campo"><label for="mic">Microfone</label><select id="mic"></select></div>
-        <div class="campo"><label for="v-pt">Voz em português</label><select id="v-pt"></select></div>
-        <div class="campo"><label for="v-en">Voz em inglês</label><select id="v-en"></select></div>
-        <div class="campo"><label for="v-es">Voz em espanhol</label><select id="v-es"></select></div>
+        <div class="campo"><label for="v-voz" id="v-voz-rot">Voz</label><select id="v-voz"></select></div>
       </div>
       <div class="cartao">
         <h3>Rosto</h3>
@@ -174,8 +176,10 @@ input[type=range]{width:100%;accent-color:var(--destaque)}
           <select id="nav"><option value="brave">Brave</option><option value="chrome">Chrome</option><option value="edge">Edge</option><option value="padrao">Navegador padrão do Windows</option></select></div>
         <div class="par">Pesquisa também abre no navegador <button class="chave" role="switch" id="pesq-nav"></button></div>
         <div class="campo"><label for="ch-gemini">Chave do Gemini (resume a resposta falada)</label>
+          <div class="salva" id="salva-gemini"></div>
           <div class="add-passo"><input type="text" id="ch-gemini" placeholder=""><button class="btn fantasma" data-chave="gemini">Salvar</button></div></div>
         <div class="campo"><label for="ch-tavily">Chave do Tavily (busca melhor; grátis em tavily.com)</label>
+          <div class="salva" id="salva-tavily"></div>
           <div class="add-passo"><input type="text" id="ch-tavily" placeholder=""><button class="btn fantasma" data-chave="tavily">Salvar</button></div></div>
       </div>
       <div class="cartao">
@@ -256,7 +260,9 @@ function desenharAjustes(){
   const c=D.cfg;
   $('sens').value=c.sensibilidade; $('sens-n').textContent=c.sensibilidade;
   $('mic').innerHTML=`<option value="">Padrão do Windows</option>`+D.microfones.map(m=>`<option ${m===c.microfone?'selected':''}>${esc(m)}</option>`).join('');
-  preencherVozes('v-pt',D.vozes_opcoes.pt,c.vozes.pt);preencherVozes('v-en',D.vozes_opcoes.en,c.vozes.en);preencherVozes('v-es',D.vozes_opcoes.es,c.vozes.es);
+  const lg=['pt','en','es'].includes(c.lingua)?c.lingua:'pt'; $('lingua').value=lg;
+  $('v-voz-rot').textContent={pt:'Voz em português',en:'Voz em inglês',es:'Voz em espanhol'}[lg];
+  preencherVozes('v-voz',D.vozes_opcoes[lg],c.vozes[lg]);
   $('legenda').setAttribute('aria-checked',c.mostrar_legenda!==false);
   $('pos').value=c.posicao||'meio';
   $('iniciar').setAttribute('aria-checked',!!c.iniciar_com_windows);
@@ -267,8 +273,9 @@ function desenharAjustes(){
   $('sons').setAttribute('aria-checked',c.sons_ligados!==false);
   $('vol-sons').value=c.volume_sons??70; $('vol-n').textContent=$('vol-sons').value;
   $('auto-atu').setAttribute('aria-checked',c.atualizar_sozinho!==false);
-  $('ch-gemini').placeholder=D.chaves.gemini?'Chave salva (cole outra pra trocar)':'Cole a chave aqui';
-  $('ch-tavily').placeholder=D.chaves.tavily?'Chave salva (cole outra pra trocar)':'Opcional: cole a chave aqui';
+  for(const k of ['gemini','tavily']){const m=D.chaves[k];
+    $('ch-'+k).placeholder=m?'Cole outra pra trocar':(k==='gemini'?'Cole a chave aqui':'Opcional: cole a chave aqui');
+    $('salva-'+k).textContent=m?`Salva: ${m} ✓`:'Nenhuma chave salva'; $('salva-'+k).classList.toggle('tem',!!m);}
   $('versao').textContent='v'+D.versao.numero;
   $('versao-msg').textContent=D.versao.mensagem?`Última: ${D.versao.mensagem}${D.versao.quando?' ('+D.versao.quando+')':''}`:'';
   if(D.versao.checagem&&D.versao.checagem.quando)$('atu-res').textContent=`Às ${D.versao.checagem.quando}: ${D.versao.checagem.resultado}`;
@@ -276,7 +283,9 @@ function desenharAjustes(){
 async function salvarCfg(msg){
   const c=D.cfg;
   c.sensibilidade=+$('sens').value; c.microfone=$('mic').value||null;
-  c.vozes={pt:$('v-pt').value,en:$('v-en').value,es:$('v-es').value};
+  const lgAntes=['pt','en','es'].includes(c.lingua)?c.lingua:'pt';
+  c.vozes=Object.assign({},c.vozes,{[lgAntes]:$('v-voz').value});
+  c.lingua=$('lingua').value;
   c.mostrar_legenda=$('legenda').getAttribute('aria-checked')==='true';
   c.posicao=$('pos').value;
   c.iniciar_com_windows=$('iniciar').getAttribute('aria-checked')==='true';
@@ -342,7 +351,8 @@ document.addEventListener('click',async e=>{
 });
 $('sens').oninput=()=>$('sens-n').textContent=$('sens').value;
 $('vol-sons').oninput=()=>$('vol-n').textContent=$('vol-sons').value;
-['sens','mic','v-pt','v-en','v-es','pos','nav'].forEach(id=>$(id).onchange=()=>salvarCfg());
+['sens','mic','v-voz','pos','nav'].forEach(id=>$(id).onchange=()=>salvarCfg());
+$('lingua').onchange=async()=>{await salvarCfg({pt:'Agora só em português',en:'Now English only',es:'Ahora solo en español'}[$('lingua').value]);desenharAjustes()};
 $('vol-sons').onchange=async()=>{await salvarCfg('Volume salvo');api().testar_som()};
 $('testar-som').onclick=()=>api().testar_som();
 // trocar o atalho: clica e aperta a combinação
@@ -367,7 +377,7 @@ document.addEventListener('keydown',async e=>{
 $('procurar-atu').onclick=async()=>{$('atu-res').textContent='Procurando…';const r=await api().procurar_atualizacao();$('atu-res').textContent=r};
 document.querySelectorAll('[data-chave]').forEach(b=>b.onclick=async()=>{
   const nome=b.dataset.chave, campo=$('ch-'+nome), v=campo.value.trim(); if(!v){toast('Cole a chave primeiro');campo.focus();return}
-  await api().salvar_chave(nome,v); campo.value=''; D.chaves[nome]=true; desenharAjustes(); toast('Chave salva');});
+  D.chaves[nome]=await api().salvar_chave(nome,v)||D.chaves[nome]; campo.value=''; desenharAjustes(); toast('Chave salva');});
 $('testar-rosto').onclick=()=>api().testar_rosto();
 
 // histórico ao vivo

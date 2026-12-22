@@ -9,6 +9,7 @@ _trava = threading.Lock()
 DICAS_VELHAS = {'pt': 'Abre o CS. Abre o YouTube no Chrome. Abre o Spotify. Fecha o Discord. Aumenta o volume. Próxima música. Timer de 10 minutos. Pesquisa no Google.', 'en': 'Open CS. Open YouTube in Chrome. Open Spotify. Close Discord. Turn it up. Next song. Set a timer for 10 minutes. Search Google for.', 'es': 'Abre el CS. Abre YouTube en Chrome. Abre Spotify. Cierra Discord. Sube el volumen. Siguiente canción. Temporizador de 10 minutos. Busca en Google.'}
 
 PADRAO = {
+    "lingua": "pt",                 # pt, en ou es: ouve e responde só nessa língua
     "whisper": "small",
     "whisper_threads": 4,
     "placa_de_video": True,
@@ -58,6 +59,15 @@ def ler():
         if cfg["dica_whisper"].get(lg) == txt:
             cfg["dica_whisper"][lg] = PADRAO["dica_whisper"][lg]
     return cfg
+
+
+LINGUAS = ("pt", "en", "es")
+NOMES_LINGUA = {"pt": "Português", "en": "English", "es": "Español"}
+
+
+def lingua(cfg):
+    lg = (cfg or {}).get("lingua")
+    return lg if lg in LINGUAS else "pt"
 
 
 def gravar(cfg):

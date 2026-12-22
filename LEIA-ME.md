@@ -1,7 +1,7 @@
 # Zaza Assistente
 
 Assistente de voz do Zaza pro PC (Windows): fala "hey zaza", "yo zaza" ou "sup zaza" e pede.
-Entende português, inglês e espanhol e responde na mesma língua.
+Fala português, inglês ou espanhol: você escolhe o idioma nos Ajustes (ou no ícone da bandeja) e ele ouve e responde só nele.
 
 - Instalar: rode `instalar.bat` (uma vez). Depois abra pelo atalho **Zaza Assistente**.
 - Seus comandos: `comandos.py` (ou pela janela, abas Rotinas e Comandos).
