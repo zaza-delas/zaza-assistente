@@ -28,7 +28,7 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3.7"
+VERSAO = "0.3.8"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
 rosto = None           # o rosto (rosto_nativo.Rosto)
@@ -529,6 +529,36 @@ def vigia_atualizacao():
         time.sleep(6 * 3600)
 
 
+def limpar_cache_janela():
+    """Se a tela (ui/) mudou desde a última abertura, apaga o cache do WebView2.
+    Sem isso, depois de atualizar, a janela podia continuar mostrando a tela velha."""
+    import hashlib, shutil
+    dados = os.path.join(AQUI, "dados-janela")
+    h = hashlib.sha1()
+    for nome in sorted(os.listdir(os.path.join(AQUI, "ui"))):
+        arq = os.path.join(AQUI, "ui", nome)
+        if os.path.isfile(arq):
+            h.update(nome.encode()); h.update(open(arq, "rb").read())
+    marca = os.path.join(dados, "tela.sha1")
+    try:
+        if open(marca).read().strip() == h.hexdigest():
+            return
+    except Exception:
+        pass
+    apagadas = 0
+    if os.path.isdir(dados):
+        for raiz, pastas, _ in os.walk(dados):
+            for p in list(pastas):
+                if p in ("Cache", "Code Cache", "GPUCache", "Service Worker"):
+                    shutil.rmtree(os.path.join(raiz, p), ignore_errors=True)
+                    pastas.remove(p)
+                    apagadas += 1
+    os.makedirs(dados, exist_ok=True)
+    with open(marca, "w") as f:
+        f.write(h.hexdigest())
+    log(f"tela nova: limpei o cache da janela ({apagadas} pastas)")
+
+
 def main():
     global painel, rosto
     if not so_uma_vez():
@@ -539,6 +569,10 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Zaza.Assistente")
         except Exception:
             pass
+    try:
+        limpar_cache_janela()
+    except Exception as e:
+        log("cache da janela:", repr(e))
     import webview
     log(f"Zaza Assistente v{VERSAO} abrindo (pywebview {webview.__version__ if hasattr(webview, '__version__') else '?'})")
     painel = webview.create_window("Zaza Assistente", os.path.join(AQUI, "ui", "painel.html"), js_api=Api(),
