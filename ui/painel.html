@@ -82,6 +82,12 @@ td{padding:10px;border-bottom:1px solid var(--linha);vertical-align:top}
 input[type=range]{width:100%;accent-color:var(--destaque)}
 .escala{display:flex;justify-content:space-between;font-size:11px;color:var(--fraco)}
 .aviso{font-size:12px;color:var(--alerta)}
+.edicao{border:1px solid var(--destaque);border-radius:12px;padding:12px;display:grid;gap:10px;font-size:13px;background:rgba(95,211,255,.06)}
+.edicao[hidden]{display:none}
+.edicao p{margin:0;color:var(--fraco);line-height:1.4}
+.edicao .linha-botoes{align-items:center}
+.tam{font-variant-numeric:tabular-nums;color:var(--texto);min-width:42px;text-align:center}
+.btn:disabled{opacity:.45;cursor:default}
 .salva{font-size:13px;color:var(--fraco);font-family:ui-monospace,Consolas,monospace}
 .salva.tem{color:#7ee2a8}
 .hist li{list-style:none;display:grid;grid-template-columns:52px 1fr;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--linha);font-size:13px}
@@ -167,8 +173,14 @@ input[type=range]{width:100%;accent-color:var(--destaque)}
         <h3>Rosto</h3>
         <div class="par">Mostrar o que ele entendeu e respondeu <button class="chave" role="switch" id="legenda"></button></div>
         <div class="campo"><label for="pos">Posição</label>
-          <select id="pos"><option value="meio">Embaixo, no meio</option><option value="direita">Embaixo, à direita</option><option value="esquerda">Embaixo, à esquerda</option></select></div>
-        <button class="btn fantasma" id="testar-rosto">Testar o rosto</button>
+          <select id="pos"><option value="meio">Embaixo, no meio</option><option value="direita">Embaixo, à direita</option><option value="esquerda">Embaixo, à esquerda</option><option value="livre">Onde eu arrastei</option></select></div>
+        <div class="par">Tamanho <span id="tam-rosto" class="tam">100%</span></div>
+        <div class="linha-botoes"><button class="btn" id="editar-rosto">Mover e mudar tamanho</button><button class="btn fantasma" id="testar-rosto">Testar o rosto</button></div>
+        <div class="edicao" id="edicao-rosto" hidden>
+          <p>Arraste o rosto pela tela. Tamanho: puxe o canto dele, gire a rodinha em cima ou use − e +.</p>
+          <div class="par">Tamanho <span class="linha-botoes"><button class="btn fantasma peq" data-tam="0.9" aria-label="Diminuir">−</button><span id="tam-ed" class="tam">100%</span><button class="btn fantasma peq" data-tam="1.1" aria-label="Aumentar">+</button></span></div>
+          <div class="linha-botoes"><button class="btn" id="salvar-rosto">Salvar</button><button class="btn fantasma" id="cancelar-rosto">Cancelar</button></div>
+        </div>
       </div>
       <div class="cartao">
         <h3>Navegador e pesquisa</h3>
@@ -265,6 +277,7 @@ function desenharAjustes(){
   preencherVozes('v-voz',D.vozes_opcoes[lg],c.vozes[lg]);
   $('legenda').setAttribute('aria-checked',c.mostrar_legenda!==false);
   $('pos').value=c.posicao||'meio';
+  $('tam-rosto').textContent=Math.round((c.rosto_tamanho||1)*100)+'%';
   $('iniciar').setAttribute('aria-checked',!!c.iniciar_com_windows);
   $('placa').setAttribute('aria-checked',c.placa_de_video!==false);
   $('atalho').textContent=c.atalho_calar||'Ctrl+Alt+Z';
@@ -351,7 +364,16 @@ document.addEventListener('click',async e=>{
 });
 $('sens').oninput=()=>$('sens-n').textContent=$('sens').value;
 $('vol-sons').oninput=()=>$('vol-n').textContent=$('vol-sons').value;
-['sens','mic','v-voz','pos','nav'].forEach(id=>$(id).onchange=()=>salvarCfg());
+['sens','mic','v-voz','nav'].forEach(id=>$(id).onchange=()=>salvarCfg());
+$('pos').onchange=async()=>{
+  if($('pos').value==='livre'&&D.cfg.rosto_x==null){$('pos').value=D.cfg.posicao||'meio';api().editar_rosto();return}
+  await salvarCfg();};
+$('editar-rosto').onclick=()=>api().editar_rosto();
+$('salvar-rosto').onclick=()=>api().fim_edicao_rosto(true);
+$('cancelar-rosto').onclick=()=>api().fim_edicao_rosto(false);
+document.querySelectorAll('[data-tam]').forEach(b=>b.onclick=()=>api().tamanho_rosto(+b.dataset.tam));
+window.rostoEdicao=(editando,pct)=>{$('edicao-rosto').hidden=!editando;$('editar-rosto').disabled=editando;$('tam-ed').textContent=pct+'%'};
+window.rostoSalvo=(novo)=>{Object.assign(D.cfg,novo);desenharAjustes();toast('Rosto salvo aí')};
 $('lingua').onchange=async()=>{await salvarCfg({pt:'Agora só em português',en:'Now English only',es:'Ahora solo en español'}[$('lingua').value]);desenharAjustes()};
 $('vol-sons').onchange=async()=>{await salvarCfg('Volume salvo');api().testar_som()};
 $('testar-som').onclick=()=>api().testar_som();

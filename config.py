@@ -17,7 +17,10 @@ PADRAO = {
     "microfone": None,
     "vozes": {"pt": "pt-BR-FranciscaNeural", "en": "en-US-AndrewMultilingualNeural", "es": "es-CO-SalomeNeural"},
     "mostrar_legenda": True,
-    "posicao": "meio",
+    "posicao": "meio",              # meio, direita, esquerda ou livre (arrastado: rosto_x/rosto_y)
+    "rosto_x": None,
+    "rosto_y": None,
+    "rosto_tamanho": 1.0,
     "iniciar_com_windows": False,
     "navegador": "brave",
     "pesquisa_abre_navegador": True,

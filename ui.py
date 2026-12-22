@@ -28,7 +28,7 @@ import config as C
 import rotinas
 from assistente import log, HISTORICO
 
-VERSAO = "0.3.6"
+VERSAO = "0.3.7"
 WIN = sys.platform == "win32"
 painel = None          # janela principal
 rosto = None           # o rosto (rosto_nativo.Rosto)
@@ -109,6 +109,10 @@ class Tela:
     def historico(self, item):
         self.fila.put(("hist", item))
 
+    def js(self, codigo):
+        """Roda JS na janela de ajustes sem travar quem chamou."""
+        self.fila.put(("js", codigo))
+
     def _js(self, janela, codigo):
         try:
             if janela is not None:
@@ -139,6 +143,8 @@ class Tela:
                 _, e, texto = msg
                 if rosto:
                     rosto.estado(e, texto)
+            elif msg[0] == "js":
+                self._js(painel, msg[1])
             elif msg[0] == "hist":
                 self._js(painel, f"window.novoHistorico && novoHistorico({json.dumps(msg[1], ensure_ascii=False)})")
 
@@ -169,6 +175,19 @@ def mascarar(chave):
     if len(chave) <= 10:
         return "…" + chave[-2:]
     return chave[:5] + "…" + chave[-3:]
+
+
+def rosto_salvo(x, y, tam):
+    """Arrastou o rosto e clicou em Salvar: guarda nos ajustes e avisa a janela."""
+    cfg = C.ler()
+    cfg.update(posicao="livre", rosto_x=x, rosto_y=y, rosto_tamanho=tam)
+    C.gravar(cfg)
+    novo = json.dumps({"posicao": "livre", "rosto_x": x, "rosto_y": y, "rosto_tamanho": tam})
+    tela.js(f"window.rostoSalvo && rostoSalvo({novo})")
+
+
+def rosto_mudou(editando, tam):
+    tela.js(f"window.rostoEdicao && rostoEdicao({'true' if editando else 'false'}, {round(tam * 100)})")
 
 
 def lingua_atual():
@@ -240,11 +259,27 @@ class Api:
                 log("iniciar com o Windows:", repr(e))
         if rosto:
             rosto.legenda(cfg.get("mostrar_legenda", True))
+            rosto.recarregar()
         if icone and cfg.get("lingua") != antes.get("lingua"):
             try:
                 icone.update_menu()                 # marca o idioma novo na bandeja
             except Exception:
                 pass
+        return True
+
+    def editar_rosto(self):
+        if rosto:
+            rosto.editar()
+        return True
+
+    def fim_edicao_rosto(self, salvar):
+        if rosto:
+            rosto.fim_edicao(salvar)
+        return True
+
+    def tamanho_rosto(self, fator):
+        if rosto:
+            rosto.mudar_tamanho(fator)
         return True
 
     def salvar_rotinas(self, lista):
@@ -510,7 +545,7 @@ def main():
                                    width=1080, height=720, min_size=(720, 520), hidden="--escondido" in sys.argv,
                                    background_color="#0d1220")
     from rosto_nativo import Rosto
-    rosto = Rosto(posicao_fn=lambda: C.ler().get("posicao", "meio"), log=log)
+    rosto = Rosto(cfg_fn=C.ler, log=log, ao_salvar=rosto_salvo, ao_mudar=rosto_mudou)
 
     def fechando():
         if saindo:
